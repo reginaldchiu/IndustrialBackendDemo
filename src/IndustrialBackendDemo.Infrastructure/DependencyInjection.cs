@@ -4,10 +4,12 @@ using IndustrialBackendDemo.Application.Abstractions.Processing;
 using IndustrialBackendDemo.Domain.AnalysisJobs;
 using IndustrialBackendDemo.Infrastructure.BackgroundProcessing;
 using IndustrialBackendDemo.Infrastructure.Persistence;
+using IndustrialBackendDemo.Infrastructure.Persistence.Migrations;
 using IndustrialBackendDemo.Infrastructure.Persistence.Repositories;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
 namespace IndustrialBackendDemo.Infrastructure;
@@ -37,6 +39,19 @@ public static class DependencyInjection
                 .Value;
 
             return NpgsqlDataSource.Create(options.ConnectionString);
+        });
+
+        services.AddDbContext<DatabaseMigrationDbContext>((serviceProvider, options) =>
+        {
+            NpgsqlDataSource dataSource =
+                serviceProvider.GetRequiredService<NpgsqlDataSource>();
+
+            options.UseNpgsql(dataSource, npgsqlOptions =>
+            {
+                npgsqlOptions.MigrationsHistoryTable(
+                    "__EFMigrationsHistory"
+                );
+            });
         });
 
         services.AddSingleton<IDatabaseConnectionFactory, DatabaseConnectionFactory>();
