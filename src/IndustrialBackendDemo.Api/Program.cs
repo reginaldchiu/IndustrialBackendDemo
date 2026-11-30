@@ -1,3 +1,4 @@
+using IndustrialBackendDemo.Api.Endpoints.AnalysisJobs;
 using IndustrialBackendDemo.Api.Endpoints.Devices;
 using IndustrialBackendDemo.Application;
 using IndustrialBackendDemo.Infrastructure;
@@ -24,6 +25,7 @@ if (app.Environment.IsDevelopment())
 app.MapHealthChecks("/health/live");
 
 app.MapDeviceEndpoints();
+app.MapAnalysisJobEndpoints();
 
 app.Run();
 
