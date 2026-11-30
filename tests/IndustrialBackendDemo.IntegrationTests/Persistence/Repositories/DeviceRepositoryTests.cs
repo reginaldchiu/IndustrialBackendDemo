@@ -1,4 +1,3 @@
-
 using Dapper;
 using IndustrialBackendDemo.Application.Abstractions.Persistence;
 using IndustrialBackendDemo.Domain.Devices;
@@ -15,7 +14,7 @@ public sealed class DeviceRepositoryTests(
     [Fact]
     public async Task AddAsyncShouldPersistDevice()
     {
-        await using TestDatabase database = await CreateDatabaseAsync();
+        await using PostgreSqlTestDatabase database = await CreateDatabaseAsync();
         DeviceRepository repository = CreateRepository(database);
 
         Device device = CreateDevice();
@@ -34,7 +33,7 @@ public sealed class DeviceRepositoryTests(
     [Fact]
     public async Task AddAsyncShouldRejectDuplicateSerialNumber()
     {
-        await using TestDatabase database = await CreateDatabaseAsync();
+        await using PostgreSqlTestDatabase database = await CreateDatabaseAsync();
         DeviceRepository repository = CreateRepository(database);
 
         const string serialNumber = "SENSOR-DUPLICATE-001";
@@ -54,7 +53,7 @@ public sealed class DeviceRepositoryTests(
     [Fact]
     public async Task GetByIdAsyncShouldReturnNullWhenDeviceDoesNotExist()
     {
-        await using TestDatabase database = await CreateDatabaseAsync();
+        await using PostgreSqlTestDatabase database = await CreateDatabaseAsync();
         DeviceRepository repository = CreateRepository(database);
 
         Device? result = await repository.GetByIdAsync(DeviceId.New());
@@ -65,7 +64,7 @@ public sealed class DeviceRepositoryTests(
     [Fact]
     public async Task GetByIdAsyncShouldRestoreAllProperties()
     {
-        await using TestDatabase database = await CreateDatabaseAsync();
+        await using PostgreSqlTestDatabase database = await CreateDatabaseAsync();
         DeviceRepository repository = CreateRepository(database);
 
         DateTimeOffset createdAt = new(
@@ -98,7 +97,7 @@ public sealed class DeviceRepositoryTests(
     [Fact]
     public async Task GetBySerialNumberAsyncShouldReturnDevice()
     {
-        await using TestDatabase database = await CreateDatabaseAsync();
+        await using PostgreSqlTestDatabase database = await CreateDatabaseAsync();
         DeviceRepository repository = CreateRepository(database);
 
         Device device = CreateDevice();
@@ -115,7 +114,7 @@ public sealed class DeviceRepositoryTests(
     [Fact]
     public async Task GetBySerialNumberAsyncShouldReturnNullWhenNotFound()
     {
-        await using TestDatabase database = await CreateDatabaseAsync();
+        await using PostgreSqlTestDatabase database = await CreateDatabaseAsync();
         DeviceRepository repository = CreateRepository(database);
 
         Device? result = await repository.GetBySerialNumberAsync(
@@ -132,7 +131,7 @@ public sealed class DeviceRepositoryTests(
     public async Task GetByIdAsyncShouldRestoreAllStatuses(
         DeviceStatus status)
     {
-        await using TestDatabase database = await CreateDatabaseAsync();
+        await using PostgreSqlTestDatabase database = await CreateDatabaseAsync();
         DeviceRepository repository = CreateRepository(database);
 
         var device = Device.Reconstitute(
@@ -154,7 +153,7 @@ public sealed class DeviceRepositoryTests(
     [Fact]
     public async Task UpdateAsyncShouldPersistStatusChange()
     {
-        await using TestDatabase database = await CreateDatabaseAsync();
+        await using PostgreSqlTestDatabase database = await CreateDatabaseAsync();
         DeviceRepository repository = CreateRepository(database);
 
         Device device = CreateDevice();
@@ -174,7 +173,7 @@ public sealed class DeviceRepositoryTests(
     [Fact]
     public async Task UpdateAsyncShouldPersistUpdatedAtUtc()
     {
-        await using TestDatabase database = await CreateDatabaseAsync();
+        await using PostgreSqlTestDatabase database = await CreateDatabaseAsync();
         DeviceRepository repository = CreateRepository(database);
 
         Device device = CreateDevice();
@@ -196,7 +195,7 @@ public sealed class DeviceRepositoryTests(
     [Fact]
     public async Task UpdateAsyncShouldThrowWhenDeviceDoesNotExist()
     {
-        await using TestDatabase database = await CreateDatabaseAsync();
+        await using PostgreSqlTestDatabase database = await CreateDatabaseAsync();
         DeviceRepository repository = CreateRepository(database);
 
         Device device = CreateDevice();
@@ -208,7 +207,7 @@ public sealed class DeviceRepositoryTests(
     [Fact]
     public async Task AddAsyncShouldRespectCancellationToken()
     {
-        await using TestDatabase database = await CreateDatabaseAsync();
+        await using PostgreSqlTestDatabase database = await CreateDatabaseAsync();
         DeviceRepository repository = CreateRepository(database);
 
         using CancellationTokenSource cancellation = new();
@@ -223,7 +222,7 @@ public sealed class DeviceRepositoryTests(
     [Fact]
     public async Task GetByIdAsyncShouldRespectCancellationToken()
     {
-        await using TestDatabase database = await CreateDatabaseAsync();
+        await using PostgreSqlTestDatabase database = await CreateDatabaseAsync();
         DeviceRepository repository = CreateRepository(database);
 
         using CancellationTokenSource cancellation = new();
@@ -235,7 +234,7 @@ public sealed class DeviceRepositoryTests(
                 cancellation.Token));
     }
 
-    private static DeviceRepository CreateRepository(TestDatabase database)
+    private static DeviceRepository CreateRepository(PostgreSqlTestDatabase database)
     {
         return new DeviceRepository(
             new TestDatabaseConnectionFactory(database.ConnectionString));
@@ -249,87 +248,9 @@ public sealed class DeviceRepositoryTests(
             serialNumber ?? $"SENSOR-{Guid.NewGuid():N}");
     }
 
-    private async Task<TestDatabase> CreateDatabaseAsync()
+    private Task<PostgreSqlTestDatabase> CreateDatabaseAsync()
     {
-        var schemaName = $"test_{Guid.NewGuid():N}";
-
-        await using NpgsqlConnection adminConnection =
-            new(fixture.ConnectionString);
-
-        await adminConnection.OpenAsync();
-
-        await adminConnection.ExecuteAsync(
-            $"CREATE SCHEMA \"{schemaName}\";");
-
-        NpgsqlConnectionStringBuilder builder =
-            new(fixture.ConnectionString)
-            {
-                SearchPath = schemaName
-            };
-
-        TestDatabase database = new(
-            builder.ConnectionString,
-            schemaName,
-            fixture.ConnectionString);
-
-        await using NpgsqlConnection connection =
-            new(database.ConnectionString);
-
-        await connection.OpenAsync();
-
-        var migration = await File.ReadAllTextAsync(
-            GetMigrationPath());
-
-        await connection.ExecuteAsync(migration);
-
-        return database;
-    }
-
-    private static string GetMigrationPath()
-    {
-        var currentDirectory = AppContext.BaseDirectory;
-
-        DirectoryInfo? directory = new(currentDirectory);
-
-        while (directory is not null)
-        {
-            var path = Path.Combine(
-                directory.FullName,
-                "src",
-                "IndustrialBackendDemo.Infrastructure",
-                "Persistence",
-                "Migrations",
-                "001_initial_schema.sql");
-
-            if (File.Exists(path))
-            {
-                return path;
-            }
-
-            directory = directory.Parent;
-        }
-
-        throw new FileNotFoundException(
-            "Initial migration SQL file was not found.");
-    }
-
-    private sealed class TestDatabase(
-        string connectionString,
-        string schemaName,
-        string adminConnectionString) : IAsyncDisposable
-    {
-        public string ConnectionString { get; } = connectionString;
-
-        public async ValueTask DisposeAsync()
-        {
-            await using NpgsqlConnection connection =
-                new(adminConnectionString);
-
-            await connection.OpenAsync();
-
-            await connection.ExecuteAsync(
-                $"DROP SCHEMA IF EXISTS \"{schemaName}\" CASCADE;");
-        }
+        return PostgreSqlTestDatabase.CreateAsync(fixture.ConnectionString);
     }
 
     private sealed class TestDatabaseConnectionFactory(

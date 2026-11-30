@@ -1,4 +1,3 @@
-
 using Dapper;
 using IndustrialBackendDemo.Domain.AnalysisJobs;
 using IndustrialBackendDemo.Domain.Devices;
@@ -22,7 +21,7 @@ public sealed class AnalysisJobRepositoryTests(
     [Fact]
     public async Task AddAsyncShouldPersistPendingJob()
     {
-        await using TestDatabase database = await CreateDatabaseAsync();
+        await using PostgreSqlTestDatabase database = await CreateDatabaseAsync();
 
         Device device = await CreateAndPersistDeviceAsync(database);
         AnalysisJobRepository repository = CreateRepository(database);
@@ -46,7 +45,7 @@ public sealed class AnalysisJobRepositoryTests(
     [Fact]
     public async Task AddAsyncShouldRejectDuplicateJobId()
     {
-        await using TestDatabase database = await CreateDatabaseAsync();
+        await using PostgreSqlTestDatabase database = await CreateDatabaseAsync();
 
         Device device = await CreateAndPersistDeviceAsync(database);
         AnalysisJobRepository repository = CreateRepository(database);
@@ -65,7 +64,7 @@ public sealed class AnalysisJobRepositoryTests(
     [Fact]
     public async Task AddAsyncShouldRejectUnknownDeviceId()
     {
-        await using TestDatabase database = await CreateDatabaseAsync();
+        await using PostgreSqlTestDatabase database = await CreateDatabaseAsync();
 
         AnalysisJobRepository repository = CreateRepository(database);
 
@@ -83,7 +82,7 @@ public sealed class AnalysisJobRepositoryTests(
     [Fact]
     public async Task GetByIdAsyncShouldReturnNullWhenJobDoesNotExist()
     {
-        await using TestDatabase database = await CreateDatabaseAsync();
+        await using PostgreSqlTestDatabase database = await CreateDatabaseAsync();
 
         AnalysisJobRepository repository = CreateRepository(database);
 
@@ -96,7 +95,7 @@ public sealed class AnalysisJobRepositoryTests(
     [Fact]
     public async Task GetByIdAsyncShouldRestoreAllProperties()
     {
-        await using TestDatabase database = await CreateDatabaseAsync();
+        await using PostgreSqlTestDatabase database = await CreateDatabaseAsync();
 
         Device device = await CreateAndPersistDeviceAsync(database);
         AnalysisJobRepository repository = CreateRepository(database);
@@ -141,7 +140,7 @@ public sealed class AnalysisJobRepositoryTests(
     public async Task GetByIdAsyncShouldRestoreAllStatuses(
         AnalysisJobStatus status)
     {
-        await using TestDatabase database = await CreateDatabaseAsync();
+        await using PostgreSqlTestDatabase database = await CreateDatabaseAsync();
 
         Device device = await CreateAndPersistDeviceAsync(database);
         AnalysisJobRepository repository = CreateRepository(database);
@@ -159,7 +158,7 @@ public sealed class AnalysisJobRepositoryTests(
     [Fact]
     public async Task UpdateAsyncShouldPersistRunningStatus()
     {
-        await using TestDatabase database = await CreateDatabaseAsync();
+        await using PostgreSqlTestDatabase database = await CreateDatabaseAsync();
 
         Device device = await CreateAndPersistDeviceAsync(database);
         AnalysisJobRepository repository = CreateRepository(database);
@@ -184,7 +183,7 @@ public sealed class AnalysisJobRepositoryTests(
     [Fact]
     public async Task UpdateAsyncShouldPersistSucceededStatus()
     {
-        await using TestDatabase database = await CreateDatabaseAsync();
+        await using PostgreSqlTestDatabase database = await CreateDatabaseAsync();
 
         Device device = await CreateAndPersistDeviceAsync(database);
         AnalysisJobRepository repository = CreateRepository(database);
@@ -210,7 +209,7 @@ public sealed class AnalysisJobRepositoryTests(
     [Fact]
     public async Task UpdateAsyncShouldPersistFailedStatus()
     {
-        await using TestDatabase database = await CreateDatabaseAsync();
+        await using PostgreSqlTestDatabase database = await CreateDatabaseAsync();
 
         Device device = await CreateAndPersistDeviceAsync(database);
         AnalysisJobRepository repository = CreateRepository(database);
@@ -236,7 +235,7 @@ public sealed class AnalysisJobRepositoryTests(
     [Fact]
     public async Task UpdateAsyncShouldThrowWhenJobDoesNotExist()
     {
-        await using TestDatabase database = await CreateDatabaseAsync();
+        await using PostgreSqlTestDatabase database = await CreateDatabaseAsync();
 
         Device device = await CreateAndPersistDeviceAsync(database);
         AnalysisJobRepository repository = CreateRepository(database);
@@ -250,7 +249,7 @@ public sealed class AnalysisJobRepositoryTests(
     [Fact]
     public async Task AddAsyncShouldRespectCancellationToken()
     {
-        await using TestDatabase database = await CreateDatabaseAsync();
+        await using PostgreSqlTestDatabase database = await CreateDatabaseAsync();
 
         Device device = await CreateAndPersistDeviceAsync(database);
         AnalysisJobRepository repository = CreateRepository(database);
@@ -267,7 +266,7 @@ public sealed class AnalysisJobRepositoryTests(
     [Fact]
     public async Task GetByIdAsyncShouldRespectCancellationToken()
     {
-        await using TestDatabase database = await CreateDatabaseAsync();
+        await using PostgreSqlTestDatabase database = await CreateDatabaseAsync();
 
         AnalysisJobRepository repository = CreateRepository(database);
 
@@ -283,7 +282,7 @@ public sealed class AnalysisJobRepositoryTests(
     [Fact]
     public async Task UpdateAsyncShouldRespectCancellationToken()
     {
-        await using TestDatabase database = await CreateDatabaseAsync();
+        await using PostgreSqlTestDatabase database = await CreateDatabaseAsync();
 
         Device device = await CreateAndPersistDeviceAsync(database);
         AnalysisJobRepository repository = CreateRepository(database);
@@ -302,7 +301,7 @@ public sealed class AnalysisJobRepositoryTests(
     }
 
     private static AnalysisJobRepository CreateRepository(
-        TestDatabase database)
+        PostgreSqlTestDatabase database)
     {
         return new AnalysisJobRepository(
             new TestDatabaseConnectionFactory(database.ConnectionString));
@@ -371,7 +370,7 @@ public sealed class AnalysisJobRepositoryTests(
     }
 
     private static async Task<Device> CreateAndPersistDeviceAsync(
-        TestDatabase database)
+        PostgreSqlTestDatabase database)
     {
         Device device = new(
             DeviceId.New(),
@@ -386,87 +385,9 @@ public sealed class AnalysisJobRepositoryTests(
         return device;
     }
 
-    private async Task<TestDatabase> CreateDatabaseAsync()
+    private Task<PostgreSqlTestDatabase> CreateDatabaseAsync()
     {
-        var schemaName = $"test_{Guid.NewGuid():N}";
-
-        await using NpgsqlConnection adminConnection =
-            new(fixture.ConnectionString);
-
-        await adminConnection.OpenAsync();
-
-        await adminConnection.ExecuteAsync(
-            $"CREATE SCHEMA \"{schemaName}\";");
-
-        NpgsqlConnectionStringBuilder builder =
-            new(fixture.ConnectionString)
-            {
-                SearchPath = schemaName
-            };
-
-        TestDatabase database = new(
-            builder.ConnectionString,
-            schemaName,
-            fixture.ConnectionString);
-
-        await using NpgsqlConnection connection =
-            new(database.ConnectionString);
-
-        await connection.OpenAsync();
-
-        var migration = await File.ReadAllTextAsync(
-            GetMigrationPath());
-
-        await connection.ExecuteAsync(migration);
-
-        return database;
-    }
-
-    private static string GetMigrationPath()
-    {
-        var currentDirectory = AppContext.BaseDirectory;
-
-        DirectoryInfo? directory = new(currentDirectory);
-
-        while (directory is not null)
-        {
-            var path = Path.Combine(
-                directory.FullName,
-                "src",
-                "IndustrialBackendDemo.Infrastructure",
-                "Persistence",
-                "Migrations",
-                "001_initial_schema.sql");
-
-            if (File.Exists(path))
-            {
-                return path;
-            }
-
-            directory = directory.Parent;
-        }
-
-        throw new FileNotFoundException(
-            "Initial migration SQL file was not found.");
-    }
-
-    private sealed class TestDatabase(
-        string connectionString,
-        string schemaName,
-        string adminConnectionString) : IAsyncDisposable
-    {
-        public string ConnectionString { get; } = connectionString;
-
-        public async ValueTask DisposeAsync()
-        {
-            await using NpgsqlConnection connection =
-                new(adminConnectionString);
-
-            await connection.OpenAsync();
-
-            await connection.ExecuteAsync(
-                $"DROP SCHEMA IF EXISTS \"{schemaName}\" CASCADE;");
-        }
+        return PostgreSqlTestDatabase.CreateAsync(fixture.ConnectionString);
     }
 
     private sealed class TestDatabaseConnectionFactory(
