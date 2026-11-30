@@ -18,7 +18,4 @@
     </PackageReference>
   </ItemGroup>
 
-  <ItemGroup>
-    <EmbeddedResource Include="Persistence\Migrations\*.sql" />
-  </ItemGroup>
 </Project>

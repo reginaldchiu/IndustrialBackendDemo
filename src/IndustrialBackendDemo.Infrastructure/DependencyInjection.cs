@@ -6,10 +6,10 @@ using IndustrialBackendDemo.Infrastructure.BackgroundProcessing;
 using IndustrialBackendDemo.Infrastructure.Persistence;
 using IndustrialBackendDemo.Infrastructure.Persistence.Migrations;
 using IndustrialBackendDemo.Infrastructure.Persistence.Repositories;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
-using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
 namespace IndustrialBackendDemo.Infrastructure;

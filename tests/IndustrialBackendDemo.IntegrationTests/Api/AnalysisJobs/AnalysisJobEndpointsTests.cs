@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using IndustrialBackendDemo.Api.Contracts.AnalysisJobs;
 using IndustrialBackendDemo.Api.Contracts.Devices;
+using IndustrialBackendDemo.IntegrationTests.Fixtures;
 using Microsoft.AspNetCore.Mvc;
 using Npgsql;
 
@@ -18,31 +19,23 @@ public sealed class AnalysisJobEndpointsTests(
 
     private async Task<TestContext> CreateContextAsync()
     {
-        var schema = await fixture.CreateSchemaAsync();
+        PostgreSqlTestDatabase database = await PostgreSqlTestDatabase.CreateAsync(fixture.ConnectionString);
 
         try
         {
-            await fixture.ApplyMigrationAsync(schema);
-
-            var connectionString = CreateSchemaConnectionString(
-                fixture.ConnectionString,
-                schema
-            );
-
-            AnalysisJobApiFactory factory = new(connectionString);
+            AnalysisJobApiFactory factory = new(database.ConnectionString);
 
             HttpClient client = factory.CreateClient();
 
             return new TestContext(
-                fixture,
-                schema,
+                database,
                 factory,
                 client
             );
         }
         catch
         {
-            await fixture.DropSchemaAsync(schema);
+            await database.DisposeAsync();
             throw;
         }
     }
@@ -304,8 +297,7 @@ public sealed class AnalysisJobEndpointsTests(
     }
 
     private sealed class TestContext(
-        AnalysisJobApiFixture fixture,
-        string schema,
+        PostgreSqlTestDatabase database,
         AnalysisJobApiFactory factory,
         HttpClient client
     ) : IAsyncDisposable
@@ -318,7 +310,7 @@ public sealed class AnalysisJobEndpointsTests(
 
             await factory.DisposeAsync();
 
-            await fixture.DropSchemaAsync(schema);
+            await database.DisposeAsync();
         }
     }
 }

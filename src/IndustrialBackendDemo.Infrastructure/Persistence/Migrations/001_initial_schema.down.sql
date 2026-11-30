@@ -1,3 +1,0 @@
-DROP TABLE IF EXISTS analysis_jobs;
-
-DROP TABLE IF EXISTS devices;
