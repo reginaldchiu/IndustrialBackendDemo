@@ -16,7 +16,8 @@ public sealed class AnalysisJobApiFactory(
         {
             Dictionary<string, string?> settings = new()
             {
-                ["Database:ConnectionString"] = connectionString
+                ["Database:ConnectionString"] = connectionString,
+                ["Database:MigrateOnStartup"] = "false"
             };
 
             configuration.AddInMemoryCollection(settings);
