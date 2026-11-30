@@ -1,5 +1,3 @@
-using System.Reflection;
-using Npgsql;
 using Testcontainers.PostgreSql;
 
 namespace IndustrialBackendDemo.IntegrationTests.Api.AnalysisJobs;

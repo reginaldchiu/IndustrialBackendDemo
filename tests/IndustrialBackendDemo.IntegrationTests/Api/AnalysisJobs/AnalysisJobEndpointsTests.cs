@@ -6,7 +6,6 @@ using IndustrialBackendDemo.Api.Contracts.AnalysisJobs;
 using IndustrialBackendDemo.Api.Contracts.Devices;
 using IndustrialBackendDemo.IntegrationTests.Fixtures;
 using Microsoft.AspNetCore.Mvc;
-using Npgsql;
 
 namespace IndustrialBackendDemo.IntegrationTests.Api.AnalysisJobs;
 
@@ -38,19 +37,6 @@ public sealed class AnalysisJobEndpointsTests(
             await database.DisposeAsync();
             throw;
         }
-    }
-
-    private static string CreateSchemaConnectionString(
-        string connectionString,
-        string schemaName
-    )
-    {
-        NpgsqlConnectionStringBuilder builder = new(connectionString)
-        {
-            SearchPath = schemaName
-        };
-
-        return builder.ConnectionString;
     }
 
     private static async Task<Guid> RegisterDeviceAsync(HttpClient client)
