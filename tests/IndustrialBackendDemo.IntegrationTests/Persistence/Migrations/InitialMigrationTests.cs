@@ -1,17 +1,16 @@
-using System.Reflection;
-using IndustrialBackendDemo.Infrastructure;
 using IndustrialBackendDemo.IntegrationTests.Fixtures;
 using Npgsql;
-using Testcontainers.PostgreSql;
 
 namespace IndustrialBackendDemo.IntegrationTests.Persistence.Migrations;
 
 public sealed class InitialMigrationTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
+    private const string _initialMigrationId = "20261130013902_InitialCreate";
+
     [Fact]
     public async Task UpMigrationShouldCreateTables()
     {
-        await using TestDatabase database = await CreateDatabaseAsync();
+        await using PostgreSqlTestDatabase database = await CreateDatabaseAsync();
 
         var devicesExists = await TableExistsAsync(
             database.Connection,
@@ -26,9 +25,68 @@ public sealed class InitialMigrationTests(PostgreSqlFixture fixture) : IClassFix
     }
 
     [Fact]
+    public async Task MigrationHistoryShouldRecordInitialMigration()
+    {
+        await using PostgreSqlTestDatabase database =
+            await CreateDatabaseAsync();
+
+        const string sql = """
+        SELECT "MigrationId"
+        FROM "__EFMigrationsHistory";
+        """;
+
+        await using NpgsqlCommand command = new(
+            sql,
+            database.Connection
+        );
+
+        var result = await command.ExecuteScalarAsync();
+
+        Assert.Equal(_initialMigrationId, result);
+    }
+
+    [Fact]
+    public async Task MigrateAsyncShouldBeIdempotent()
+    {
+        await using PostgreSqlTestDatabase database =
+            await CreateDatabaseAsync();
+
+        await database.MigrateAsync();
+        await database.MigrateAsync();
+
+        const string sql = """
+        SELECT COUNT(*)
+        FROM "__EFMigrationsHistory"
+        WHERE "MigrationId" = @migrationId;
+        """;
+
+        await using NpgsqlCommand command = new(
+            sql,
+            database.Connection
+        );
+
+        command.Parameters.AddWithValue(
+            "migrationId",
+            _initialMigrationId
+        );
+
+        var count = (long)(await command.ExecuteScalarAsync())!;
+
+        Assert.Equal(1L, count);
+
+        Assert.True(
+            await TableExistsAsync(database.Connection, "devices")
+        );
+
+        Assert.True(
+            await TableExistsAsync(database.Connection, "analysis_jobs")
+        );
+    }
+
+    [Fact]
     public async Task UpMigrationShouldAllowInsertingValidDevice()
     {
-        await using TestDatabase database = await CreateDatabaseAsync();
+        await using PostgreSqlTestDatabase database = await CreateDatabaseAsync();
 
         await InsertDeviceAsync(database.Connection);
     }
@@ -36,7 +94,7 @@ public sealed class InitialMigrationTests(PostgreSqlFixture fixture) : IClassFix
     [Fact]
     public async Task DeviceShouldRejectDuplicateSerialNumber()
     {
-        await using TestDatabase database = await CreateDatabaseAsync();
+        await using PostgreSqlTestDatabase database = await CreateDatabaseAsync();
 
         const string serialNumber = "DEVICE-001";
 
@@ -54,7 +112,7 @@ public sealed class InitialMigrationTests(PostgreSqlFixture fixture) : IClassFix
     [Fact]
     public async Task DeviceShouldRejectEmptyName()
     {
-        await using TestDatabase database = await CreateDatabaseAsync();
+        await using PostgreSqlTestDatabase database = await CreateDatabaseAsync();
 
         await AssertPostgresErrorAsync(
             PostgresErrorCodes.CheckViolation,
@@ -66,7 +124,7 @@ public sealed class InitialMigrationTests(PostgreSqlFixture fixture) : IClassFix
     [Fact]
     public async Task DeviceShouldRejectEmptySerialNumber()
     {
-        await using TestDatabase database = await CreateDatabaseAsync();
+        await using PostgreSqlTestDatabase database = await CreateDatabaseAsync();
 
         await AssertPostgresErrorAsync(
             PostgresErrorCodes.CheckViolation,
@@ -78,7 +136,7 @@ public sealed class InitialMigrationTests(PostgreSqlFixture fixture) : IClassFix
     [Fact]
     public async Task DeviceShouldRejectInvalidStatus()
     {
-        await using TestDatabase database = await CreateDatabaseAsync();
+        await using PostgreSqlTestDatabase database = await CreateDatabaseAsync();
 
         await AssertPostgresErrorAsync(
             PostgresErrorCodes.CheckViolation,
@@ -90,7 +148,7 @@ public sealed class InitialMigrationTests(PostgreSqlFixture fixture) : IClassFix
     [Fact]
     public async Task AnalysisJobShouldAllowValidPendingJob()
     {
-        await using TestDatabase database = await CreateDatabaseAsync();
+        await using PostgreSqlTestDatabase database = await CreateDatabaseAsync();
 
         Guid deviceId = await InsertDeviceAsync(database.Connection);
 
@@ -102,7 +160,7 @@ public sealed class InitialMigrationTests(PostgreSqlFixture fixture) : IClassFix
     [Fact]
     public async Task AnalysisJobShouldRejectNonExistingDevice()
     {
-        await using TestDatabase database = await CreateDatabaseAsync();
+        await using PostgreSqlTestDatabase database = await CreateDatabaseAsync();
 
         await AssertPostgresErrorAsync(
             PostgresErrorCodes.ForeignKeyViolation,
@@ -114,7 +172,7 @@ public sealed class InitialMigrationTests(PostgreSqlFixture fixture) : IClassFix
     [Fact]
     public async Task AnalysisJobShouldRejectInvalidStatus()
     {
-        await using TestDatabase database = await CreateDatabaseAsync();
+        await using PostgreSqlTestDatabase database = await CreateDatabaseAsync();
 
         Guid deviceId = await InsertDeviceAsync(database.Connection);
 
@@ -129,7 +187,7 @@ public sealed class InitialMigrationTests(PostgreSqlFixture fixture) : IClassFix
     [Fact]
     public async Task AnalysisJobShouldRejectPendingJobWithStartedAt()
     {
-        await using TestDatabase database = await CreateDatabaseAsync();
+        await using PostgreSqlTestDatabase database = await CreateDatabaseAsync();
 
         Guid deviceId = await InsertDeviceAsync(database.Connection);
 
@@ -144,7 +202,7 @@ public sealed class InitialMigrationTests(PostgreSqlFixture fixture) : IClassFix
     [Fact]
     public async Task AnalysisJobShouldRejectRunningJobWithoutStartedAt()
     {
-        await using TestDatabase database = await CreateDatabaseAsync();
+        await using PostgreSqlTestDatabase database = await CreateDatabaseAsync();
 
         Guid deviceId = await InsertDeviceAsync(database.Connection);
 
@@ -159,7 +217,7 @@ public sealed class InitialMigrationTests(PostgreSqlFixture fixture) : IClassFix
     [Fact]
     public async Task AnalysisJobShouldRejectRunningJobWithCompletedAt()
     {
-        await using TestDatabase database = await CreateDatabaseAsync();
+        await using PostgreSqlTestDatabase database = await CreateDatabaseAsync();
 
         Guid deviceId = await InsertDeviceAsync(database.Connection);
 
@@ -179,7 +237,7 @@ public sealed class InitialMigrationTests(PostgreSqlFixture fixture) : IClassFix
     [Fact]
     public async Task AnalysisJobShouldRejectSucceededJobWithoutCompletedAt()
     {
-        await using TestDatabase database = await CreateDatabaseAsync();
+        await using PostgreSqlTestDatabase database = await CreateDatabaseAsync();
 
         Guid deviceId = await InsertDeviceAsync(database.Connection);
 
@@ -195,7 +253,7 @@ public sealed class InitialMigrationTests(PostgreSqlFixture fixture) : IClassFix
     [Fact]
     public async Task AnalysisJobShouldRejectFailedJobWithoutFailureReason()
     {
-        await using TestDatabase database = await CreateDatabaseAsync();
+        await using PostgreSqlTestDatabase database = await CreateDatabaseAsync();
 
         Guid deviceId = await InsertDeviceAsync(database.Connection);
 
@@ -214,7 +272,7 @@ public sealed class InitialMigrationTests(PostgreSqlFixture fixture) : IClassFix
     [Fact]
     public async Task AnalysisJobShouldRejectFailedJobWithWhitespaceFailureReason()
     {
-        await using TestDatabase database = await CreateDatabaseAsync();
+        await using PostgreSqlTestDatabase database = await CreateDatabaseAsync();
 
         Guid deviceId = await InsertDeviceAsync(database.Connection);
 
@@ -234,7 +292,7 @@ public sealed class InitialMigrationTests(PostgreSqlFixture fixture) : IClassFix
     [Fact]
     public async Task DeviceShouldNotBeDeletedWhenReferencedByAnalysisJob()
     {
-        await using TestDatabase database = await CreateDatabaseAsync();
+        await using PostgreSqlTestDatabase database = await CreateDatabaseAsync();
 
         Guid deviceId = await InsertDeviceAsync(database.Connection);
 
@@ -252,7 +310,7 @@ public sealed class InitialMigrationTests(PostgreSqlFixture fixture) : IClassFix
     [Fact]
     public async Task AnalysisJobShouldAllowValidFailedJob()
     {
-        await using TestDatabase database = await CreateDatabaseAsync();
+        await using PostgreSqlTestDatabase database = await CreateDatabaseAsync();
 
         Guid deviceId = await InsertDeviceAsync(database.Connection);
 
@@ -270,7 +328,7 @@ public sealed class InitialMigrationTests(PostgreSqlFixture fixture) : IClassFix
     [Fact]
     public async Task AnalysisJobShouldAllowValidSucceededJob()
     {
-        await using TestDatabase database = await CreateDatabaseAsync();
+        await using PostgreSqlTestDatabase database = await CreateDatabaseAsync();
 
         Guid deviceId = await InsertDeviceAsync(database.Connection);
 
@@ -287,7 +345,7 @@ public sealed class InitialMigrationTests(PostgreSqlFixture fixture) : IClassFix
     [Fact]
     public async Task AnalysisJobShouldAllowValidRunningJob()
     {
-        await using TestDatabase database = await CreateDatabaseAsync();
+        await using PostgreSqlTestDatabase database = await CreateDatabaseAsync();
 
         Guid deviceId = await InsertDeviceAsync(database.Connection);
 
@@ -302,89 +360,19 @@ public sealed class InitialMigrationTests(PostgreSqlFixture fixture) : IClassFix
     [Fact]
     public async Task DownMigrationShouldDropTables()
     {
-        await using TestDatabase database = await CreateDatabaseAsync();
+        await using PostgreSqlTestDatabase database = await CreateDatabaseAsync();
 
-        var downMigration = await ReadMigrationAsync(
-            "IndustrialBackendDemo.Infrastructure.Persistence.Migrations.001_initial_schema.down.sql");
+        await database.MigrateToInitialDatabaseAsync();
 
-        await ExecuteSqlAsync(
-            database.Connection,
-            downMigration);
+        Assert.False(await TableExistsAsync(database.Connection, "devices"));
+        Assert.False(await TableExistsAsync(database.Connection, "analysis_jobs"));
 
-        var devicesExists = await TableExistsAsync(
-            database.Connection,
-            "devices");
-
-        var analysisJobsExists = await TableExistsAsync(
-            database.Connection,
-            "analysis_jobs");
-
-        Assert.False(devicesExists);
-        Assert.False(analysisJobsExists);
+        Assert.True(await TableExistsAsync(database.Connection, "__EFMigrationsHistory"));
     }
 
-    private async Task<TestDatabase> CreateDatabaseAsync()
+    private Task<PostgreSqlTestDatabase> CreateDatabaseAsync()
     {
-        var schemaName = $"test_{Guid.NewGuid():N}";
-
-        await using (NpgsqlConnection adminConnection = new(
-            fixture.ConnectionString))
-        {
-            await adminConnection.OpenAsync();
-
-            await ExecuteSqlAsync(
-                adminConnection,
-                $"CREATE SCHEMA \"{schemaName}\";");
-        }
-
-        NpgsqlConnectionStringBuilder connectionStringBuilder = new(
-            fixture.ConnectionString)
-        {
-            SearchPath = schemaName
-        };
-
-        NpgsqlConnection connection = new(
-            connectionStringBuilder.ConnectionString);
-
-        try
-        {
-            await connection.OpenAsync();
-
-            var upMigration = await ReadMigrationAsync(
-                "IndustrialBackendDemo.Infrastructure.Persistence.Migrations.001_initial_schema.sql");
-
-            await ExecuteSqlAsync(connection, upMigration);
-
-            return new TestDatabase(
-                connection,
-                fixture.ConnectionString,
-                schemaName);
-        }
-        catch
-        {
-            await connection.DisposeAsync();
-
-            await DropSchemaAsync(
-                fixture.ConnectionString,
-                schemaName);
-
-            throw;
-        }
-    }
-
-    private static async Task<string> ReadMigrationAsync(
-        string resourceName)
-    {
-        Assembly assembly = typeof(DependencyInjection).Assembly;
-
-        await using Stream stream = assembly.GetManifestResourceStream(
-            resourceName)
-            ?? throw new InvalidOperationException(
-                $"Migration resource '{resourceName}' was not found.");
-
-        using StreamReader reader = new(stream);
-
-        return await reader.ReadToEndAsync();
+        return PostgreSqlTestDatabase.CreateAsync(fixture.ConnectionString);
     }
 
     private static async Task ExecuteSqlAsync(
@@ -550,45 +538,5 @@ public sealed class InitialMigrationTests(PostgreSqlFixture fixture) : IClassFix
     private static DateTime UtcNow()
     {
         return DateTime.UtcNow;
-    }
-
-    private static async Task DropSchemaAsync(
-        string connectionString,
-        string schemaName)
-    {
-        await using NpgsqlConnection connection = new(connectionString);
-
-        await connection.OpenAsync();
-
-        await ExecuteSqlAsync(
-            connection,
-            $"DROP SCHEMA IF EXISTS \"{schemaName}\" CASCADE;");
-    }
-
-    private sealed class TestDatabase : IAsyncDisposable
-    {
-        private readonly string _adminConnectionString;
-        private readonly string _schemaName;
-
-        public NpgsqlConnection Connection { get; }
-
-        public TestDatabase(
-            NpgsqlConnection connection,
-            string adminConnectionString,
-            string schemaName)
-        {
-            Connection = connection;
-            _adminConnectionString = adminConnectionString;
-            _schemaName = schemaName;
-        }
-
-        public async ValueTask DisposeAsync()
-        {
-            await Connection.DisposeAsync();
-
-            await DropSchemaAsync(
-                _adminConnectionString,
-                _schemaName);
-        }
     }
 }

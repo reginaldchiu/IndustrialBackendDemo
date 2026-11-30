@@ -55,7 +55,7 @@ public sealed class PostgreSqlTestDatabase : IAsyncDisposable
 
         try
         {
-            await MigrateAsync(
+            await ApplyMigrateAsync(
                 connectionString,
                 cancellationToken
             );
@@ -90,7 +90,7 @@ public sealed class PostgreSqlTestDatabase : IAsyncDisposable
         }
     }
 
-    private static async Task MigrateAsync(
+    private static async Task ApplyMigrateAsync(
         string connectionString,
         CancellationToken cancellationToken)
     {
@@ -107,8 +107,7 @@ public sealed class PostgreSqlTestDatabase : IAsyncDisposable
                 )
                 .Options;
 
-        await using DatabaseMigrationDbContext dbContext =
-            new(options);
+        await using DatabaseMigrationDbContext dbContext = new(options);
 
         await dbContext.Database.MigrateAsync(
             cancellationToken
@@ -169,5 +168,44 @@ public sealed class PostgreSqlTestDatabase : IAsyncDisposable
             _adminConnectionString,
             _schemaName
         );
+    }
+
+    public async Task MigrateAsync(
+    CancellationToken cancellationToken = default)
+    {
+        await using DatabaseMigrationDbContext dbContext =
+            CreateDbContext();
+
+        await dbContext.Database.MigrateAsync(cancellationToken);
+    }
+
+    public async Task MigrateToInitialDatabaseAsync(
+        CancellationToken cancellationToken = default)
+    {
+        await using DatabaseMigrationDbContext dbContext =
+            CreateDbContext();
+
+        await dbContext.Database.MigrateAsync(
+            Microsoft.EntityFrameworkCore.Migrations.Migration.InitialDatabase,
+            cancellationToken
+        );
+    }
+
+    private DatabaseMigrationDbContext CreateDbContext()
+    {
+        DbContextOptions<DatabaseMigrationDbContext> options =
+            new DbContextOptionsBuilder<DatabaseMigrationDbContext>()
+                .UseNpgsql(
+                    ConnectionString,
+                    npgsqlOptions =>
+                    {
+                        npgsqlOptions.MigrationsHistoryTable(
+                            "__EFMigrationsHistory"
+                        );
+                    }
+                )
+                .Options;
+
+        return new DatabaseMigrationDbContext(options);
     }
 }
