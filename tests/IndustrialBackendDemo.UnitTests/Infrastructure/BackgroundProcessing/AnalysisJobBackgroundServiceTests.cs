@@ -340,6 +340,84 @@ public sealed class AnalysisJobBackgroundServiceTests
         Assert.Equal("Processor canceled.", actual.FailureReason);
     }
 
+    [Fact]
+    public async Task WorkerShouldNotProcessQueuedJobsWhenHostStopsDuringProcessing()
+    {
+        await using WorkerHarness harness = new();
+
+        AnalysisJob runningJob = CreateJob();
+        AnalysisJob pendingJob = CreateJob();
+
+        await harness.Store.AddAsync(runningJob);
+        await harness.Store.AddAsync(pendingJob);
+
+        Task running = harness.Store.WaitForStatusAsync(
+            runningJob.Id,
+            AnalysisJobStatus.Running
+        );
+
+        TaskCompletionSource cancellationObserved = new(
+            TaskCreationOptions.RunContinuationsAsynchronously
+        );
+
+        harness.Probe.ProcessAsync = async (_, cancellationToken) =>
+        {
+            using CancellationTokenRegistration registration =
+                cancellationToken.Register(
+                    () => cancellationObserved.TrySetResult()
+                );
+
+            await Task.Delay(
+                Timeout.InfiniteTimeSpan,
+                cancellationToken
+            );
+        };
+
+        await harness.StartAsync();
+
+        await harness.EnqueueAsync(runningJob.Id);
+
+        await running;
+
+        await harness.Probe.WaitForProcessorStartAsync(runningJob.Id);
+
+        // Queue another job while the first job is being processed.
+        await harness.EnqueueAsync(pendingJob.Id);
+
+        await harness.StopAsync();
+
+        // Verify that the processor received the shutdown cancellation.
+        await cancellationObserved.Task.WaitAsync(
+            TimeSpan.FromSeconds(5)
+        );
+
+        AnalysisJob? actualRunningJob = harness.Store.Get(runningJob.Id);
+        AnalysisJob? actualPendingJob = harness.Store.Get(pendingJob.Id);
+
+        Assert.NotNull(actualRunningJob);
+        Assert.NotNull(actualPendingJob);
+
+        // The running job must not be marked as failed.
+        Assert.Equal(
+            AnalysisJobStatus.Running,
+            actualRunningJob.Status
+        );
+
+        Assert.Null(actualRunningJob.CompletedAtUtc);
+        Assert.Null(actualRunningJob.FailureReason);
+
+        // The queued job must not be processed after shutdown.
+        Assert.Equal(
+            AnalysisJobStatus.Pending,
+            actualPendingJob.Status
+        );
+
+        Assert.Null(actualPendingJob.StartedAtUtc);
+        Assert.Null(actualPendingJob.CompletedAtUtc);
+
+        Assert.Equal(1, harness.Probe.ProcessCallCount);
+    }
+
     private static AnalysisJob CreateJob()
     {
         return new AnalysisJob(
